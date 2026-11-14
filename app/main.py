@@ -162,3 +162,78 @@ def generate_digit():
         content=buffer.getvalue(),
         media_type="image/png"
     )
+
+# Assignment 4: CIFAR-10 image generators
+from threading import Lock
+
+from app.diffusion_model import DiffusionModel
+from app.energy_model import EnergyModel, langevin_sample
+
+
+diffusion_saved = torch.load(
+    BASE_DIR / "diffusion_model.pth",
+    map_location="cpu",
+    weights_only=True,
+)
+diffusion_model = DiffusionModel(**diffusion_saved["config"])
+diffusion_model.load_state_dict(diffusion_saved["model"])
+diffusion_model.eval()
+del diffusion_saved
+
+
+energy_saved = torch.load(
+    BASE_DIR / "energy_model.pth",
+    map_location="cpu",
+    weights_only=True,
+)
+energy_model = EnergyModel(**energy_saved["config"])
+energy_model.load_state_dict(energy_saved["model"])
+energy_model.eval()
+energy_sampling = dict(energy_saved["sampling"])
+del energy_saved
+
+# Sampling temporarily changes model state.
+# Serialize requests to avoid overlapping those changes.
+diffusion_lock = Lock()
+energy_lock = Lock()
+
+
+def generated_image_response(images):
+    if not torch.isfinite(images).all().item():
+        raise HTTPException(
+            status_code=500,
+            detail="Image generation produced invalid values.",
+        )
+
+    buffer = io.BytesIO()
+    save_image(
+        (images.detach().cpu().clamp(-1, 1) + 1) / 2,
+        buffer,
+        format="PNG",
+    )
+    return Response(
+        content=buffer.getvalue(),
+        media_type="image/png",
+    )
+
+
+@app.get("/generate-diffusion", response_class=Response)
+def generate_diffusion():
+    with diffusion_lock:
+        images = diffusion_model.sample(num_images=1)
+
+    return generated_image_response(images)
+
+
+@app.get("/generate-energy", response_class=Response)
+def generate_energy():
+    initial_images = torch.rand(1, 3, 32, 32) * 2 - 1
+
+    with energy_lock:
+        images = langevin_sample(
+            energy_model,
+            initial_images,
+            **energy_sampling,
+        )
+
+    return generated_image_response(images)

@@ -14,3 +14,5 @@ data/
 
 # macOS
 .DS_Store
+diffusion_checkpoint.pth
+energy_checkpoint.pth

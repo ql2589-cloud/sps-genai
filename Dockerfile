@@ -35,6 +35,10 @@ COPY ./cnn_model.pth /code/cnn_model.pth
 # Copy trained GAN generator weights
 COPY ./gan_generator.pth /code/gan_generator.pth
 
+# Copy Assignment 4 model weights
+COPY ./diffusion_model.pth /code/diffusion_model.pth
+COPY ./energy_model.pth /code/energy_model.pth
+
 # Expose the API port
 EXPOSE 80
 
