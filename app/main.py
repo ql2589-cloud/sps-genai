@@ -151,6 +151,12 @@ def generate_reasoning_answer(request: ReasoningRequest):
     return {"answer": answer, "model_status": status}
 
 
+# Preserve the endpoint name specified by the Module 9 class activity.
+@app.post("/generate_with_llm")
+def generate_with_llm(request: ReasoningRequest):
+    return generate_reasoning_answer(request)
+
+
 @app.post("/classify-image")
 def classify_image(file: UploadFile = File(...)):
     try:

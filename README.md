@@ -220,14 +220,20 @@ Deployment on the instructor's machine has not been verified.
 
 ### RL post-training
 
-First run Module 9 Practical 2's GPT-2 SQuAD full fine-tuning cells from the
-project root. The instructor notebook saves the model with
-`full_model.save_pretrained("gpt2-squad")`, creating `gpt2-squad/` at the
-project root. It uses `QUICK_RUN=True` by default (200 training examples, one
-epoch); on a laptop, use that quick setting. Then run:
+Run the GPT-2 full fine-tuning section from Module 9 Practical 2. The provided
+script follows the instructor notebook's GPT-2 architecture, SQuAD prompt and
+answer-only labels, and `QUICK_RUN=True` settings (200 examples, one epoch).
+It saves the checkpoint to the same `gpt2-squad/` project-root location as the
+instructor notebook. Install the training dependencies and run:
 
 ```bash
 uv sync --no-frozen --group training
+uv run python -m app.train_module9_gpt2_sft
+```
+
+When that completes, run Assignment 5's REINFORCE training:
+
+```bash
 uv run python -m app.train_rl_posttrain --steps 100
 ```
 
@@ -245,7 +251,8 @@ SQuAD-finetuned model.
 ### FastAPI inference and Docker
 
 - `GET /rl/status` reports which checkpoint the service will load.
-- `POST /rl/generate` accepts `context`, `question`, and optional
+- `POST /generate_with_llm` (Module 9 endpoint name) and `POST /rl/generate`
+  accept `context`, `question`, and optional
   `max_new_tokens` (1–256), then returns a generated answer.
 
 The API prefers `checkpoints/gpt2-rl-format`, then the Module 9 `gpt2-squad`,
