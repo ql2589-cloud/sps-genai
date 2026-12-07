@@ -204,3 +204,99 @@ Diffusion samples show coarse colors and shapes but remain distorted.
 Energy samples remain dominated by noise and textures.
 Lower energy alone does not demonstrate recognizable image quality.
 Deployment on the instructor's machine has not been verified.
+
+## Assignment 5: From Generation to Reasoning
+
+### Instructor code followed
+
+- **Module 9** uses Hugging Face `AutoModelForCausalLM` with
+  `openai-community/gpt2`, fine-tuned on SQuAD. Its QA prompt is
+  `Context: ...\nQuestion: ...\nAnswer:`. This project expects the resulting
+  class-activity checkpoint at `checkpoints/gpt2-squad`.
+- **Module 11** demonstrates REINFORCE: sample actions from the current policy,
+  score the episode, then update parameters with a policy-gradient loss. The
+  assignment applies that same update to the Module 9 GPT-2 completion tokens;
+  it does not replace GPT-2 with Module 11's small toy feed-forward network.
+
+### RL post-training
+
+First run the Module 9 GPT-2 SQuAD activity and place its saved
+`gpt2-squad` directory under `checkpoints/`. Then run:
+
+```bash
+uv sync --no-frozen
+uv run python -m app.train_rl_posttrain --steps 100
+```
+
+The script samples answers from four QA prompts, gives terminal reward for the
+chosen style (opening with “That is a great question.” and ending with “Let me
+know if you have any other questions.”), and applies REINFORCE to the sampled
+answer token log-probabilities. It saves model and tokenizer files to
+`checkpoints/gpt2-rl-format/`. Model weights are excluded from Git because the
+Module 9 checkpoint is roughly 500 MB and the RL checkpoint is similarly large.
+
+For a base GPT-2 code demonstration only, the trainer accepts
+`--model-path openai-community/gpt2`; that option does not use the Module 9
+SQuAD-finetuned model.
+
+### FastAPI inference and Docker
+
+- `GET /rl/status` reports which checkpoint the service will load.
+- `POST /rl/generate` accepts `context`, `question`, and optional
+  `max_new_tokens` (1–256), then returns a generated answer.
+
+The API prefers `checkpoints/gpt2-rl-format`, then `checkpoints/gpt2-squad`,
+then the Hugging Face base GPT-2 model. The final fallback is clearly marked
+`base_model_fallback` in status and response metadata; it is not the RL policy.
+To use your trained policy in Docker, mount the generated checkpoint:
+
+```bash
+docker build -t sps-genai-a5 .
+docker run --rm -p 127.0.0.1:8000:80 \
+  -v "$PWD/checkpoints/gpt2-rl-format:/models/gpt2-rl-format:ro" \
+  -e RL_MODEL_PATH=/models/gpt2-rl-format sps-genai-a5
+```
+
+Then open `http://127.0.0.1:8000/docs` and call `POST /rl/generate` with:
+
+```json
+{
+  "context": "A triangle has three sides.",
+  "question": "How many sides does a triangle have?",
+  "max_new_tokens": 64
+}
+```
+
+The Docker build does not bundle the large Hugging Face checkpoint. For the
+fallback model, the container needs Hugging Face Hub network access the first
+time it loads GPT-2.
+
+### Assignment 5 theory answers
+
+#### Question 1: State values
+
+With vocabulary `{I, like, pizza}`, there are `3^k` distinct length-`k`
+sequences.
+
+1. **One-word states:** `[I]`, `[like]`, `[pizza]`.
+   **Two-word states:** `[I,I]`, `[I,like]`, `[I,pizza]`, `[like,I]`,
+   `[like,like]`, `[like,pizza]`, `[pizza,I]`, `[pizza,like]`, `[pizza,pizza]`.
+2. There are `3^3 = 27` terminal three-word states; exactly one,
+   `[I,like,pizza]`, receives reward `+10`.
+3. Under a uniform policy and `gamma = 1`,
+   `V(s) = 10 × P(reach [I,like,pizza] | s)`:
+   - `V([]) = 10 × (1/3)^3 = 10/27 ≈ 0.3704`.
+   - `V([I]) = 10 × (1/3)^2 = 10/9 ≈ 1.1111`.
+   - `V([I,like]) = 10 × (1/3) = 10/3 ≈ 3.3333`.
+   - `V([I,pizza]) = 0`, since the remaining one word cannot produce the target.
+
+#### Question 2: Q-learning update
+
+The update rule is
+
+`Q(s,a) ← Q(s,a) + α [r + γ max_a′ Q(s′,a′) − Q(s,a)]`.
+
+For `s=[I]`, `a=like`, `s′=[I,like]`, `r=0`, `α=0.5`, `γ=1`,
+`Q(s,a)=1.0`, and `max_a′ Q(s′,a′)=2.0`:
+
+`Q_new([I], like) = 1.0 + 0.5 × (0 + 1 × 2.0 − 1.0) = 1.5`.

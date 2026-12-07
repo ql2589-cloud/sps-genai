@@ -21,13 +21,17 @@ COPY pyproject.toml uv.lock /code/
 
 # Install Python 3.13 and project dependencies
 RUN uv python install 3.13
-RUN uv sync --frozen --python 3.13
+RUN uv sync --no-frozen --python 3.13
 
 # Download spaCy English model
 RUN uv run python -m spacy download en_core_web_lg
 
 # Copy application code
 COPY ./app /code/app
+
+# Model checkpoints are intentionally supplied as a runtime volume so large
+# Hugging Face weights do not need to be committed to Git or baked into the image.
+RUN mkdir -p /code/checkpoints
 
 # Copy trained CNN weights
 COPY ./cnn_model.pth /code/cnn_model.pth

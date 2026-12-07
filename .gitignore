@@ -16,3 +16,5 @@ data/
 .DS_Store
 diffusion_checkpoint.pth
 energy_checkpoint.pth
+# Hugging Face model checkpoints are generated locally and are too large for Git.
+checkpoints/

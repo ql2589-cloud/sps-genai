@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from app.bigram_model import BigramModel
 from app.embedding_model import EmbeddingModel
 from app.cnn_model import CNNModel
+from app.rl_posttraining import generate_formatted_answer, model_source
 
 
 app = FastAPI()
@@ -44,6 +45,12 @@ embedding_model = EmbeddingModel()
 
 class EmbeddingRequest(BaseModel):
     word: str
+
+
+class ReasoningRequest(BaseModel):
+    context: str
+    question: str
+    max_new_tokens: int = 96
 
 
 # 3. CNN image classifier
@@ -111,6 +118,37 @@ def get_embedding(request: EmbeddingRequest):
         "word": request.word,
         "embedding": embedding
     }
+
+
+@app.get("/rl/status")
+def rl_status():
+    source, status = model_source()
+    return {
+        "model_source": source,
+        "status": status,
+        "response_prefix": "That is a great question.",
+        "response_suffix": "Let me know if you have any other questions.",
+    }
+
+
+@app.post("/rl/generate")
+def generate_reasoning_answer(request: ReasoningRequest):
+    if not request.context.strip() or not request.question.strip():
+        raise HTTPException(status_code=422, detail="Context and question are required.")
+    if not 1 <= request.max_new_tokens <= 256:
+        raise HTTPException(
+            status_code=422, detail="max_new_tokens must be between 1 and 256."
+        )
+    try:
+        answer, status = generate_formatted_answer(
+            request.context, request.question, request.max_new_tokens
+        )
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load the configured Hugging Face model: {exc}",
+        ) from exc
+    return {"answer": answer, "model_status": status}
 
 
 @app.post("/classify-image")
