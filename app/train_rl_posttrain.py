@@ -62,8 +62,9 @@ def main() -> None:
     source = args.model_path
     if not Path(source).is_dir() and source == str(SFT_CHECKPOINT):
         raise SystemExit(
-            "Module 9 checkpoint not found at checkpoints/gpt2-squad. "
-            "Run the Module 9 GPT-2 SQuAD fine-tuning activity first, then retry. "
+            "Module 9 checkpoint not found at gpt2-squad/. "
+            "Run the Module 9 Practical 2 GPT-2 SQuAD fine-tuning cells first, "
+            "then retry. "
             f"For a base-model demo only, pass --model-path {HF_BASE_MODEL}."
         )
 

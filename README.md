@@ -220,8 +220,11 @@ Deployment on the instructor's machine has not been verified.
 
 ### RL post-training
 
-First run the Module 9 GPT-2 SQuAD activity and place its saved
-`gpt2-squad` directory under `checkpoints/`. Then run:
+First run Module 9 Practical 2's GPT-2 SQuAD full fine-tuning cells from the
+project root. The instructor notebook saves the model with
+`full_model.save_pretrained("gpt2-squad")`, creating `gpt2-squad/` at the
+project root. It uses `QUICK_RUN=True` by default (200 training examples, one
+epoch); on a laptop, use that quick setting. Then run:
 
 ```bash
 uv sync --no-frozen
@@ -245,7 +248,7 @@ SQuAD-finetuned model.
 - `POST /rl/generate` accepts `context`, `question`, and optional
   `max_new_tokens` (1–256), then returns a generated answer.
 
-The API prefers `checkpoints/gpt2-rl-format`, then `checkpoints/gpt2-squad`,
+The API prefers `checkpoints/gpt2-rl-format`, then the Module 9 `gpt2-squad`,
 then the Hugging Face base GPT-2 model. The final fallback is clearly marked
 `base_model_fallback` in status and response metadata; it is not the RL policy.
 To use your trained policy in Docker, mount the generated checkpoint:

@@ -19,7 +19,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 RL_CHECKPOINT = BASE_DIR / "checkpoints" / "gpt2-rl-format"
-SFT_CHECKPOINT = BASE_DIR / "checkpoints" / "gpt2-squad"
+# Module 9 calls save_pretrained("gpt2-squad"), so its output sits at the
+# project root unless the notebook's working directory is changed.
+SFT_CHECKPOINT = BASE_DIR / "gpt2-squad"
 HF_BASE_MODEL = "openai-community/gpt2"
 
 FORMAT_PREFIX = "That is a great question."
