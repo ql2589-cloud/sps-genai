@@ -227,7 +227,7 @@ project root. It uses `QUICK_RUN=True` by default (200 training examples, one
 epoch); on a laptop, use that quick setting. Then run:
 
 ```bash
-uv sync --no-frozen
+uv sync --no-frozen --group training
 uv run python -m app.train_rl_posttrain --steps 100
 ```
 
