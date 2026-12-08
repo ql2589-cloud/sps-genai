@@ -60,11 +60,8 @@ def load_policy() -> tuple[Any, Any, str, str]:
 
 
 def make_prompt(context: str, question: str) -> str:
-    return (
-        f"Context: {context}\nQuestion: {question}\n"
-        f"Give one concise answer and finish with {FORMAT_SUFFIX!r}.\n"
-        f"Answer: {FORMAT_PREFIX} "
-    )
+    # Keep the exact prompt template used to fine-tune the Module 9 checkpoint.
+    return f"Context: {context}\nQuestion: {question}\nAnswer:"
 
 
 @torch.inference_mode()
@@ -80,47 +77,26 @@ def generate_formatted_answer(
         **inputs,
         max_new_tokens=max_new_tokens,
         do_sample=True,
-        temperature=0.8,
+        temperature=0.2,
         top_p=0.9,
-        repetition_penalty=1.1,
-        no_repeat_ngram_size=3,
         pad_token_id=tokenizer.eos_token_id,
     )
     answer = tokenizer.decode(
         output[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True
     ).strip()
-    return f"{FORMAT_PREFIX} {answer}".strip(), status
+    answer = answer.strip()
+    return f"{FORMAT_PREFIX} {answer} {FORMAT_SUFFIX}".strip(), status
 
 
-def format_reward(text: str) -> float:
-    """Give policy-gradient feedback for ending the seeded opening correctly."""
-    words = re.findall(r"[a-z]+", text.lower())
-    prefix_words = re.findall(r"[a-z]+", FORMAT_PREFIX.lower())
-    suffix_words = re.findall(r"[a-z]+", FORMAT_SUFFIX.lower())
-
-    prefix_matches = 0
-    for actual, expected in zip(words, prefix_words):
-        if actual != expected:
-            break
-        prefix_matches += 1
-
-    suffix_matches = 0
-    for actual, expected in zip(reversed(words), reversed(suffix_words)):
-        if actual != expected:
-            break
-        suffix_matches += 1
-
-    # Give partial credit for desired ending words wherever they occur; exact
-    # tail matches receive the strongest signal and remain the target behavior.
-    suffix_word_hits = sum(word in words for word in suffix_words)
-    reward = 0.25 * prefix_matches / len(prefix_words)
-    reward += 0.5 * suffix_word_hits / len(suffix_words)
-    reward += 1.0 * suffix_matches / len(suffix_words)
-    if suffix_matches == len(suffix_words):
-        reward += 1.0
-    if len(words) > 30:
-        reward -= min(0.5, 0.01 * (len(words) - 30))
-    return reward
+def answer_reward(text: str, expected_answer: str) -> float:
+    """Dense answer-match reward for REINFORCE, scaled from -1 to +1."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    expected_words = re.findall(r"[a-z0-9]+", expected_answer.lower())
+    if not words or not expected_words:
+        return -1.0
+    hits = sum(word in words for word in expected_words)
+    score = hits / len(expected_words)
+    return 2.0 * score - 1.0
 
 
 def reinforce_loss(

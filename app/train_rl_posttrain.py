@@ -10,11 +10,9 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from app.rl_posttraining import (
-    FORMAT_PREFIX,
-    FORMAT_SUFFIX,
     HF_BASE_MODEL,
     SFT_CHECKPOINT,
-    format_reward,
+    answer_reward,
     make_prompt,
     reinforce_loss,
 )
@@ -24,18 +22,22 @@ PROMPTS = [
     (
         "A triangle has three sides and three angles.",
         "How many sides does a triangle have?",
+        "three",
     ),
     (
         "Water freezes at 0 degrees Celsius under standard conditions.",
         "At what temperature does water freeze in Celsius?",
+        "0 degrees Celsius",
     ),
     (
         "The Earth orbits the Sun once each year.",
         "What does the Earth orbit?",
+        "Sun",
     ),
     (
         "A week contains seven days.",
         "How many days are in a week?",
+        "seven",
     ),
 ]
 
@@ -49,8 +51,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--output-dir", default="checkpoints/gpt2-rl-format")
     parser.add_argument("--steps", type=int, default=100)
-    parser.add_argument("--learning-rate", type=float, default=1e-5)
-    parser.add_argument("--max-new-tokens", type=int, default=72)
+    parser.add_argument("--learning-rate", type=float, default=1e-6)
+    parser.add_argument("--max-new-tokens", type=int, default=32)
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
@@ -72,9 +74,11 @@ def main() -> None:
     model = AutoModelForCausalLM.from_pretrained(source)
     model.train()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
+    reward_sum = 0.0
+    full_answer_matches = 0
 
     for step in range(1, args.steps + 1):
-        context, question = random.choice(PROMPTS)
+        context, question, expected_answer = random.choice(PROMPTS)
         prompt = make_prompt(context, question)
         encoded = tokenizer(
             prompt, return_tensors="pt", truncation=True, max_length=768
@@ -84,19 +88,18 @@ def main() -> None:
         with torch.no_grad():
             output = model.generate(
                 **encoded,
-                min_new_tokens=8,
                 max_new_tokens=args.max_new_tokens,
                 do_sample=True,
-                temperature=0.8,
+                temperature=0.2,
                 top_p=0.9,
-                repetition_penalty=1.1,
-                no_repeat_ngram_size=3,
                 pad_token_id=tokenizer.eos_token_id,
             )
         completion = tokenizer.decode(
             output[0, encoded["input_ids"].shape[1]:], skip_special_tokens=True
         ).strip()
-        reward = format_reward(f"{FORMAT_PREFIX} {completion}")
+        reward = answer_reward(completion, expected_answer)
+        reward_sum += reward
+        full_answer_matches += reward == 1.0
         loss = reinforce_loss(model, tokenizer, prompt, completion, reward)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -114,7 +117,11 @@ def main() -> None:
     model.save_pretrained(output_dir)
     tokenizer.save_pretrained(output_dir)
     print(f"Saved RL policy to {output_dir.resolve()}")
-    print(f"Reward: start with {FORMAT_PREFIX!r} and end with {FORMAT_SUFFIX!r}.")
+    print("Reward: answer-token overlap with the known factual answer.")
+    print(
+        f"Mean sampled reward: {reward_sum / args.steps:.3f}; "
+        f"full-answer matches: {full_answer_matches}/{args.steps}"
+    )
 
 
 if __name__ == "__main__":

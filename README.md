@@ -237,12 +237,17 @@ When that completes, run Assignment 5's REINFORCE training:
 uv run python -m app.train_rl_posttrain --steps 100
 ```
 
-The script samples answers from four QA prompts, gives terminal reward for the
-chosen style (opening with “That is a great question.” and ending with “Let me
-know if you have any other questions.”), and applies REINFORCE to the sampled
-answer token log-probabilities. It saves model and tokenizer files to
+The script samples answers from four short factual QA prompts. Its terminal
+reward is based on overlap with the known answer tokens, and REINFORCE updates
+the sampled answer-token log-probabilities. The API keeps the Module 9 QA
+prompt template and wraps the model's answer with a consistent opening and
+closing phrase. The script saves model and tokenizer files to
 `checkpoints/gpt2-rl-format/`. Model weights are excluded from Git because the
 Module 9 checkpoint is roughly 500 MB and the RL checkpoint is similarly large.
+The printed reward summary covers training samples only, not a held-out quality
+evaluation. A local generation check found repeated prompt text in some answers,
+so describe this as an experimental policy rather than a reliably improved QA
+model.
 
 For a base GPT-2 code demonstration only, the trainer accepts
 `--model-path openai-community/gpt2`; that option does not use the Module 9
