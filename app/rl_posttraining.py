@@ -84,6 +84,9 @@ def generate_formatted_answer(
     answer = tokenizer.decode(
         output[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True
     ).strip()
+    # Small GPT-2 can copy the QA prompt after completing its answer. Remove
+    # that accidental continuation while preserving the generated answer.
+    answer = re.split(r"\bQuestion\s*:", answer, maxsplit=1, flags=re.IGNORECASE)[0]
     answer = answer.strip()
     return f"{FORMAT_PREFIX} {answer} {FORMAT_SUFFIX}".strip(), status
 
