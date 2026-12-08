@@ -9,6 +9,7 @@ feed-forward model for the Module 9 language model.
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -59,7 +60,11 @@ def load_policy() -> tuple[Any, Any, str, str]:
 
 
 def make_prompt(context: str, question: str) -> str:
-    return f"Context: {context}\nQuestion: {question}\nAnswer:"
+    return (
+        f"Context: {context}\nQuestion: {question}\n"
+        f"Give one concise answer and finish with {FORMAT_SUFFIX!r}.\n"
+        f"Answer: {FORMAT_PREFIX} "
+    )
 
 
 @torch.inference_mode()
@@ -77,22 +82,45 @@ def generate_formatted_answer(
         do_sample=True,
         temperature=0.8,
         top_p=0.9,
+        repetition_penalty=1.1,
+        no_repeat_ngram_size=3,
         pad_token_id=tokenizer.eos_token_id,
     )
     answer = tokenizer.decode(
         output[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True
     ).strip()
-    return answer, status
+    return f"{FORMAT_PREFIX} {answer}".strip(), status
 
 
 def format_reward(text: str) -> float:
-    """Terminal reward for the user-selected response convention."""
-    normalized = " ".join(text.strip().split()).lower()
-    prefix_ok = normalized.startswith(FORMAT_PREFIX.lower())
-    suffix_ok = normalized.endswith(FORMAT_SUFFIX.lower())
-    # Shaped terminal rewards help the sparse success signal while keeping
-    # the exact full-format response as the maximum-reward outcome.
-    return 1.0 * prefix_ok + 1.0 * suffix_ok
+    """Give policy-gradient feedback for ending the seeded opening correctly."""
+    words = re.findall(r"[a-z]+", text.lower())
+    prefix_words = re.findall(r"[a-z]+", FORMAT_PREFIX.lower())
+    suffix_words = re.findall(r"[a-z]+", FORMAT_SUFFIX.lower())
+
+    prefix_matches = 0
+    for actual, expected in zip(words, prefix_words):
+        if actual != expected:
+            break
+        prefix_matches += 1
+
+    suffix_matches = 0
+    for actual, expected in zip(reversed(words), reversed(suffix_words)):
+        if actual != expected:
+            break
+        suffix_matches += 1
+
+    # Give partial credit for desired ending words wherever they occur; exact
+    # tail matches receive the strongest signal and remain the target behavior.
+    suffix_word_hits = sum(word in words for word in suffix_words)
+    reward = 0.25 * prefix_matches / len(prefix_words)
+    reward += 0.5 * suffix_word_hits / len(suffix_words)
+    reward += 1.0 * suffix_matches / len(suffix_words)
+    if suffix_matches == len(suffix_words):
+        reward += 1.0
+    if len(words) > 30:
+        reward -= min(0.5, 0.01 * (len(words) - 30))
+    return reward
 
 
 def reinforce_loss(
@@ -124,4 +152,4 @@ def reinforce_loss(
     token_log_probs = torch.log_softmax(token_logits, dim=-1).gather(
         -1, targets.unsqueeze(-1)
     )
-    return -(float(reward) * token_log_probs.sum())
+    return -(float(reward) * token_log_probs.mean())

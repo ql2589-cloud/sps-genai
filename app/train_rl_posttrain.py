@@ -84,16 +84,19 @@ def main() -> None:
         with torch.no_grad():
             output = model.generate(
                 **encoded,
+                min_new_tokens=8,
                 max_new_tokens=args.max_new_tokens,
                 do_sample=True,
                 temperature=0.8,
                 top_p=0.9,
+                repetition_penalty=1.1,
+                no_repeat_ngram_size=3,
                 pad_token_id=tokenizer.eos_token_id,
             )
         completion = tokenizer.decode(
             output[0, encoded["input_ids"].shape[1]:], skip_special_tokens=True
         ).strip()
-        reward = format_reward(completion)
+        reward = format_reward(f"{FORMAT_PREFIX} {completion}")
         loss = reinforce_loss(model, tokenizer, prompt, completion, reward)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()

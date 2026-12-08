@@ -22,5 +22,6 @@ training = [
     "matplotlib",
     "pandas",
     "peft",
+    "socksio>=1.0.0",
     "tqdm",
 ]
